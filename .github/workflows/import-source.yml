@@ -31,6 +31,8 @@ jobs:
 
           test -d /tmp/acgstudio/ACGStudio
 
+          rm -rf /tmp/acgstudio/ACGStudio/.github
+
           cp -a /tmp/acgstudio/ACGStudio/. .
 
           rm -f "$ARCHIVE"
