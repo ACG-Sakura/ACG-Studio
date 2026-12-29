@@ -1,0 +1,49 @@
+name: Import ACG Studio Source
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import-source:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract source archive
+        run: |
+          set -e
+
+          ARCHIVE="ACG-Studio-Complete-0.1.001.zip"
+
+          if [ ! -f "$ARCHIVE" ]; then
+            echo "Source archive not found!"
+            exit 1
+          fi
+
+          mkdir -p /tmp/acgstudio
+
+          unzip -q "$ARCHIVE" -d /tmp/acgstudio
+
+          test -d /tmp/acgstudio/ACGStudio
+
+          cp -a /tmp/acgstudio/ACGStudio/. .
+
+          rm -f "$ARCHIVE"
+
+          rm -rf /tmp/acgstudio
+
+      - name: Commit source files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A
+
+          git commit -m "Import ACG Studio 0.1.001 source"
+
+          git push
