@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "com.acgstudio.mobile"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.acgstudio.mobile"
