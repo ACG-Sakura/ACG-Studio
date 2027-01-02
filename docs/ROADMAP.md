@@ -6,22 +6,29 @@
 - [x] 系统声音/麦克风独立采集开关与独立音量控件原型
 - [x] GitHub Actions 首次 Debug APK 构建
 
-## 0.1.002 — UI 微调与版本整理（当前版本）
+## 0.1.002 — UI 微调与版本整理（用户验收通过）
 - [x] 移除音频页面顶部的采集/音量说明横幅
 - [x] Android versionName 更新为 0.1.002
 - [x] Android versionCode 更新为 1002
-- [ ] 在目标手机安装 0.1.002 APK 并完成回归确认
+- [x] 用户已在目标手机安装并确认界面与交互正常
 
-## 0.2.001 — 屏幕与音频采集基础（下一阶段）
-- [ ] MediaProjection 屏幕捕获授权与生命周期管理
-- [ ] AudioPlaybackCapture 系统播放音频采集兼容性检测
-- [ ] AudioRecord 麦克风采集与运行时权限
-- [ ] 采集状态与音量增益彻底分离，并增加单元测试
-- [ ] 输入电平表与采集异常提示
+## 0.2.001 — 屏幕与音频采集基础（本次开发，待真机验收）
+- [x] CaptureService 前台服务与采集资源生命周期
+- [x] MediaProjection 用户授权与屏幕 VirtualDisplay 捕获
+- [x] AudioPlaybackCapture 系统播放声音采集（Android 10+，受源应用策略限制）
+- [x] AudioRecord 麦克风采集与运行时权限
+- [x] 系统声音、麦克风分别启停，状态与音量设置分离
+- [x] 系统声音和麦克风输入 RMS 电平监测
+- [x] 前台通知、采集异常提示和 MediaProjection 停止清理
+- [ ] OnePlus Ace5 Pro 真机验证：屏幕授权/停止/重启
+- [ ] OnePlus Ace5 Pro 真机验证：系统声音采集，覆盖允许与禁止采集的应用
+- [ ] OnePlus Ace5 Pro 真机验证：麦克风采集与权限拒绝/重新授权
+- [ ] 验证两路音频各自启停时互不影响，音量滑块不改变采集状态
+- [ ] 验证旋转屏幕、系统主动停止授权、应用退到后台后的稳定性与功耗
 
 ## 0.3.001 — 编码与单路推流
-- [ ] MediaCodec 硬件视频编码
-- [ ] AAC 音频编码与音画同步
+- [ ] MediaCodec 硬件视频编码（优先采用 Surface 输入，避免 ImageReader 像素拷贝）
+- [ ] 音频混音、每路独立增益、AAC 编码与音画同步
 - [ ] RTMP/RTMPS 单目标推流
 - [ ] 网络质量、丢帧和连接状态监控
 

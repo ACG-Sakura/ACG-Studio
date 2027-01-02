@@ -11,8 +11,8 @@ android {
         applicationId = "com.acgstudio.mobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1002
-        versionName = "0.1.002"
+        versionCode = 2001
+        versionName = "0.2.001"
     }
 
     buildFeatures {

@@ -31,6 +31,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.acgstudio.mobile.capture.CaptureStateStore
 import com.acgstudio.mobile.ui.theme.BrandBlue
 import com.acgstudio.mobile.ui.theme.BrandBlueContainer
 import com.acgstudio.mobile.ui.theme.Canvas
@@ -76,12 +78,15 @@ private enum class AppTab(val label: String, val icon: ImageVector) {
 }
 
 @Composable
-fun ACGStudioApp() {
+fun ACGStudioApp(
+    onScreenCaptureToggle: (Boolean) -> Unit,
+    onSystemAudioToggle: (Boolean) -> Unit,
+    onMicrophoneToggle: (Boolean) -> Unit
+) {
     var selectedTabName by rememberSaveable { mutableStateOf(AppTab.HOME.name) }
-    var systemCaptureEnabled by rememberSaveable { mutableStateOf(false) }
-    var microphoneCaptureEnabled by rememberSaveable { mutableStateOf(false) }
     var systemVolume by rememberSaveable { mutableFloatStateOf(0.80f) }
     var microphoneVolume by rememberSaveable { mutableFloatStateOf(0.75f) }
+    val captureState = CaptureStateStore.state
     val selectedTab = AppTab.valueOf(selectedTabName)
 
     Scaffold(
@@ -112,20 +117,29 @@ fun ACGStudioApp() {
         when (selectedTab) {
             AppTab.HOME -> HomeScreen(
                 modifier = Modifier.padding(innerPadding),
+                screenCapturing = captureState.screenCapturing,
+                screenFrameCount = captureState.screenFrameCount,
+                screenWidth = captureState.screenWidth,
+                screenHeight = captureState.screenHeight,
+                captureError = captureState.errorMessage,
+                onScreenCaptureToggle = onScreenCaptureToggle,
                 onConfigureStream = { selectedTabName = AppTab.STREAM.name },
                 onOpenAudio = { selectedTabName = AppTab.AUDIO.name }
             )
             AppTab.STREAM -> StreamScreen(Modifier.padding(innerPadding))
             AppTab.AUDIO -> AudioScreen(
                 modifier = Modifier.padding(innerPadding),
-                systemEnabled = systemCaptureEnabled,
-                onSystemEnabledChange = { systemCaptureEnabled = it },
+                systemEnabled = captureState.systemAudioCapturing,
+                onSystemEnabledChange = onSystemAudioToggle,
                 systemVolume = systemVolume,
                 onSystemVolumeChange = { systemVolume = it },
-                microphoneEnabled = microphoneCaptureEnabled,
-                onMicrophoneEnabledChange = { microphoneCaptureEnabled = it },
+                systemLevel = captureState.systemAudioLevel,
+                microphoneEnabled = captureState.microphoneCapturing,
+                onMicrophoneEnabledChange = onMicrophoneToggle,
                 microphoneVolume = microphoneVolume,
-                onMicrophoneVolumeChange = { microphoneVolume = it }
+                onMicrophoneVolumeChange = { microphoneVolume = it },
+                microphoneLevel = captureState.microphoneLevel,
+                captureError = captureState.errorMessage
             )
             AppTab.SETTINGS -> SettingsScreen(Modifier.padding(innerPadding))
         }
@@ -179,7 +193,7 @@ private fun BrandHeader(eyebrow: String? = null) {
             border = androidx.compose.foundation.BorderStroke(1.dp, OutlineSoft)
         ) {
             Text(
-                "0.1.002",
+                "0.2.001",
                 modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                 color = TextSecondary,
                 style = MaterialTheme.typography.labelMedium
@@ -191,6 +205,12 @@ private fun BrandHeader(eyebrow: String? = null) {
 @Composable
 private fun HomeScreen(
     modifier: Modifier = Modifier,
+    screenCapturing: Boolean,
+    screenFrameCount: Long,
+    screenWidth: Int,
+    screenHeight: Int,
+    captureError: String?,
+    onScreenCaptureToggle: (Boolean) -> Unit,
     onConfigureStream: () -> Unit,
     onOpenAudio: () -> Unit
 ) {
@@ -200,7 +220,14 @@ private fun HomeScreen(
             Text("准备好开始直播了吗？", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text("把画面、声音和平台连接在一起。", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
         }
-        PreviewCard()
+        PreviewCard(
+            screenCapturing = screenCapturing,
+            screenFrameCount = screenFrameCount,
+            screenWidth = screenWidth,
+            screenHeight = screenHeight,
+            onToggle = { onScreenCaptureToggle(!screenCapturing) }
+        )
+        if (captureError != null) CaptureErrorCard(captureError)
         Card(
             colors = CardDefaults.cardColors(containerColor = Color.White),
             shape = RoundedCornerShape(22.dp),
@@ -213,13 +240,18 @@ private fun HomeScreen(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MetricTile("推流平台", "0 个", Icons.Outlined.Cast, Modifier.weight(1f))
-                    MetricTile("音频输入", "0 / 2", Icons.Outlined.GraphicEq, Modifier.weight(1f))
+                    MetricTile(
+                        "音频输入",
+                        "${(if (CaptureStateStore.state.systemAudioCapturing) 1 else 0) + (if (CaptureStateStore.state.microphoneCapturing) 1 else 0)} / 2",
+                        Icons.Outlined.GraphicEq,
+                        Modifier.weight(1f)
+                    )
                 }
                 HorizontalDivider(color = OutlineSoft)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Info, contentDescription = null, tint = BrandBlue, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("当前为基础界面版本，采集与推流引擎正在搭建。", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                    Text("屏幕与音频采集已接入；编码和推流功能仍在开发中。", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -248,7 +280,13 @@ private fun HomeScreen(
 }
 
 @Composable
-private fun PreviewCard() {
+private fun PreviewCard(
+    screenCapturing: Boolean,
+    screenFrameCount: Long,
+    screenWidth: Int,
+    screenHeight: Int,
+    onToggle: () -> Unit
+) {
     Card(
         colors = CardDefaults.cardColors(containerColor = Color.White),
         shape = RoundedCornerShape(22.dp),
@@ -256,8 +294,12 @@ private fun PreviewCard() {
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("画面预览", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                StatusPill("待授权", BrandBlueContainer, BrandBlue)
+                Text("屏幕采集", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                StatusPill(
+                    if (screenCapturing) "正在采集" else "未启动",
+                    if (screenCapturing) SuccessContainer else BrandBlueContainer,
+                    if (screenCapturing) SuccessGreen else BrandBlue
+                )
             }
             Box(
                 modifier = Modifier
@@ -274,9 +316,42 @@ private fun PreviewCard() {
                     ) {
                         Icon(Icons.Outlined.Monitor, contentDescription = null, tint = BrandBlue, modifier = Modifier.size(25.dp))
                     }
-                    Text("屏幕画面将在授权后显示", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        if (screenCapturing) "画面正在后台采集" else "点击下方按钮开始屏幕采集",
+                        color = TextSecondary,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    if (screenCapturing) {
+                        Text(
+                            "${screenWidth} × ${screenHeight} · 已接收 $screenFrameCount 帧",
+                            color = TextSecondary,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
                 }
             }
+            OutlinedButton(
+                onClick = onToggle,
+                modifier = Modifier.fillMaxWidth().height(46.dp),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text(if (screenCapturing) "停止屏幕采集" else "开始屏幕采集")
+            }
+        }
+    }
+}
+
+@Composable
+private fun CaptureErrorCard(message: String) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF1F0)),
+        shape = RoundedCornerShape(16.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFF4C7C3))
+    ) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Info, contentDescription = null, tint = Color(0xFFB3261E), modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(9.dp))
+            Text(message, color = Color(0xFF7F1D1D), style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -346,10 +421,13 @@ private fun AudioScreen(
     onSystemEnabledChange: (Boolean) -> Unit,
     systemVolume: Float,
     onSystemVolumeChange: (Float) -> Unit,
+    systemLevel: Float,
     microphoneEnabled: Boolean,
     onMicrophoneEnabledChange: (Boolean) -> Unit,
     microphoneVolume: Float,
-    onMicrophoneVolumeChange: (Float) -> Unit
+    onMicrophoneVolumeChange: (Float) -> Unit,
+    microphoneLevel: Float,
+    captureError: String?
 ) {
     PageColumn(modifier) {
         BrandHeader("音频控制")
@@ -357,6 +435,7 @@ private fun AudioScreen(
             Text("音频控制台", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text("分别管理系统声音与麦克风输入。", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
         }
+        if (captureError != null) CaptureErrorCard(captureError)
         AudioSourceCard(
             title = "系统声音",
             description = "采集手机内部播放的声音，例如游戏音效。",
@@ -364,7 +443,8 @@ private fun AudioScreen(
             enabled = systemEnabled,
             onEnabledChange = onSystemEnabledChange,
             volume = systemVolume,
-            onVolumeChange = onSystemVolumeChange
+            onVolumeChange = onSystemVolumeChange,
+            inputLevel = systemLevel
         )
         AudioSourceCard(
             title = "麦克风",
@@ -373,7 +453,8 @@ private fun AudioScreen(
             enabled = microphoneEnabled,
             onEnabledChange = onMicrophoneEnabledChange,
             volume = microphoneVolume,
-            onVolumeChange = onMicrophoneVolumeChange
+            onVolumeChange = onMicrophoneVolumeChange,
+            inputLevel = microphoneLevel
         )
         Card(
             colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -382,12 +463,12 @@ private fun AudioScreen(
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("输入电平监测", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Text("实际电平表将在音频采集模块接入后启用。", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
-                    repeat(20) {
-                        Box(Modifier.weight(1f).height(7.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFE7EBF2)))
-                    }
-                }
+                Text("电平来自当前设备输入。0.2.001 仅采集与监测，尚未混音或推流；部分应用可能禁止系统声音采集。", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "系统声音：${(CaptureStateStore.state.systemAudioLevel * 100).toInt()}%    麦克风：${(CaptureStateStore.state.microphoneLevel * 100).toInt()}%",
+                    color = TextSecondary,
+                    style = MaterialTheme.typography.labelMedium
+                )
             }
         }
     }
@@ -401,7 +482,8 @@ private fun AudioSourceCard(
     enabled: Boolean,
     onEnabledChange: (Boolean) -> Unit,
     volume: Float,
-    onVolumeChange: (Float) -> Unit
+    onVolumeChange: (Float) -> Unit,
+    inputLevel: Float
 ) {
     Card(
         colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -421,9 +503,19 @@ private fun AudioSourceCard(
                 Switch(checked = enabled, onCheckedChange = onEnabledChange)
             }
             Text(description, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                Text("实时输入电平", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
+                Text("${(inputLevel * 100).toInt()}%", color = BrandBlue, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+            }
+            LinearProgressIndicator(
+                progress = { inputLevel.coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(8.dp)),
+                color = BrandBlue,
+                trackColor = Color(0xFFE7EBF2)
+            )
             HorizontalDivider(color = OutlineSoft)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Text("输出音量", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
+                Text("混音音量", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
                 Text("${(volume * 100).toInt()}%", style = MaterialTheme.typography.labelLarge, color = BrandBlue, fontWeight = FontWeight.SemiBold)
             }
             Slider(
@@ -431,7 +523,7 @@ private fun AudioSourceCard(
                 onValueChange = onVolumeChange,
                 valueRange = 0f..1f
             )
-            Text("调整音量不会开启或关闭采集。", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
+            Text("当前版本先保存此设置；混音功能接入后生效，不影响采集开关。", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
         }
     }
 }
@@ -481,7 +573,7 @@ private fun SettingsScreen(modifier: Modifier = Modifier) {
         ) {
             Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("关于 ACG Studio", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("版本 0.1.002 · UI 基础版", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                Text("版本 0.2.001 · 采集基础版", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                 Text("低功耗 · 多平台推流 · 独立音频采集", style = MaterialTheme.typography.bodyMedium)
             }
         }
