@@ -96,6 +96,8 @@ class CaptureService : Service() {
             updateForegroundNotification()
             val manager = getSystemService(MediaProjectionManager::class.java)
             val createdProjection = manager.getMediaProjection(resultCode, resultData)
+                ?: throw IllegalStateException("系统未能创建屏幕采集会话")
+                
             projection = createdProjection
             val callback = object : MediaProjection.Callback() {
                 override fun onStop() {
