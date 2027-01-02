@@ -23,15 +23,16 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Install Android SDK 37
+      - name: Install Android SDK 37.0
         run: |
+          set -e
+
           sdkmanager --install "platforms;android-37.0" "build-tools;36.0.0"
-          
+
           if [ ! -e "$ANDROID_HOME/platforms/android-37" ]; then
-            ln -s "$ANDROID_HOME/platforms/android-37.0"
-        "$ANDROID_HOME/platforms/android-37"
+            ln -s "$ANDROID_HOME/platforms/android-37.0" "$ANDROID_HOME/platforms/android-37"
           fi
-          
+
           test -f "$ANDROID_HOME/platforms/android-37/android.jar"
 
       - name: Set up Gradle
