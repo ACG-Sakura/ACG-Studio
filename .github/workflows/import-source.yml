@@ -18,7 +18,7 @@ jobs:
         run: |
           set -e
 
-          ARCHIVE="ACG-Studio-Complete-0.3.001.zip"
+          ARCHIVE="ACG-Studio-Complete-0.3.002.zip"
 
           if [ ! -f "$ARCHIVE" ]; then
             echo "Source archive not found!"
