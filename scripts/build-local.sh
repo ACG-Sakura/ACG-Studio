@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if ! command -v gradle >/dev/null 2>&1; then
-  echo "Gradle 9.9.3 is required. Install Gradle, then run this script again." >&2
+  echo "Gradle 9.8.1 is required. Install Gradle, then run this script again." >&2
   exit 1
 fi
 

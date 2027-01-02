@@ -5,14 +5,14 @@ plugins {
 
 android {
     namespace = "com.acgstudio.mobile"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.acgstudio.mobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1001
-        versionName = "0.1.001"
+        versionCode = 1002
+        versionName = "0.1.002"
     }
 
     buildFeatures {
@@ -27,7 +27,7 @@ android {
 }
 
 dependencies {
-    implementation(platform("androidx.compose:compose-bom:2026.09.00"))
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.activity:activity-compose:1.13.1")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")

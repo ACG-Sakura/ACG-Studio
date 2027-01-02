@@ -1,7 +1,7 @@
 @echo off
 where gradle >nul 2>nul
 if errorlevel 1 (
-  echo Gradle 9.9.3 is required. Install Gradle and add it to PATH.
+  echo Gradle 9.8.1 is required. Install Gradle and add it to PATH.
   exit /b 1
 )
 gradle --version

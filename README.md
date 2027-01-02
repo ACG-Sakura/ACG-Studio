@@ -3,11 +3,17 @@
 **ACG Studio — Mobile Live Streaming Studio**  
 Android 移动直播工作室
 
-当前版本：`0.1.001`（界面与项目骨架）
+当前版本：`0.1.002`（UI 基础版小幅调整）
 
 ## 项目目标
 
 ACG Studio 面向 Android 手游直播场景，优先解决低功耗、多平台推流，以及系统声音和麦克风的独立采集控制问题。界面采用 Material Design 3（MD3）浅色简约风格，不因品牌名称而限定为二次元视觉风格。
+
+## 0.1.002 更新内容
+
+- 移除音频控制页面顶部的采集开关与音量独立性说明横幅，保留简洁布局。
+- 版本号更新为 `0.1.002`（Android versionCode `1002`）。
+- 系统声音和麦克风仍分别具有独立采集开关与独立音量滑块。
 
 ## 当前版本已完成
 
@@ -30,27 +36,26 @@ ACG Studio 面向 Android 手游直播场景，优先解决低功耗、多平台
 
 界面中尚未接入的能力均以说明文字标出，不会伪装成已经可用的功能。
 
-## 技术基线
+## 技术基线（已通过 GitHub Actions 首次编译）
 
-- Android Gradle Plugin：9.6.0
-- Gradle：9.9.3（CI 使用）
-- Kotlin：2.5.0（AGP 内置 Kotlin，Compose 编译器插件单独应用）
-- Jetpack Compose BOM：2026.12.00
+- Android Gradle Plugin：9.4.1
+- Gradle：9.8.1（CI 使用）
+- Kotlin Compose Compiler Plugin：2.5.0
+- Jetpack Compose BOM：2026.09.00
 - AndroidX Activity Compose：1.13.1
-- Compile / Target SDK：36
+- Compile SDK：37（Android 37.0 平台包）
+- Target SDK：36
 - Minimum SDK：26
 - JDK：17
 
 ## 构建
 
-推荐使用 Android Studio 打开项目根目录。CI 构建工作流位于 `.github/workflows/android-build.yml`，可在 GitHub Actions 中手动运行并下载 `ACG-Studio-debug-apk` 工件。
-
-本执行环境没有安装 Android SDK、Gradle 或 Android Studio，因此本次没有在本地生成 APK，也没有声称已通过实际 Android 编译。请通过 GitHub Actions 首次构建验证依赖解析和编译结果。
+使用 Android Studio 打开项目根目录，或通过 `.github/workflows/android-build.yml` 在 GitHub Actions 中手动运行构建。成功后下载 `ACG-Studio-debug-apk` 工件。
 
 ## 项目结构
 
 ```text
-ACGStudio/
+ACG-Studio/
 ├── app/
 │   └── src/main/
 │       ├── AndroidManifest.xml
@@ -61,7 +66,8 @@ ACGStudio/
 │       │       └── theme/
 │       └── res/values/styles.xml
 ├── .github/workflows/android-build.yml
-├── docs/ROADMAP.md
+├── docs/
+├── scripts/
 ├── build.gradle.kts
 ├── settings.gradle.kts
 └── gradle.properties

@@ -179,7 +179,7 @@ private fun BrandHeader(eyebrow: String? = null) {
             border = androidx.compose.foundation.BorderStroke(1.dp, OutlineSoft)
         ) {
             Text(
-                "0.1.001",
+                "0.1.002",
                 modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                 color = TextSecondary,
                 style = MaterialTheme.typography.labelMedium
@@ -357,20 +357,6 @@ private fun AudioScreen(
             Text("音频控制台", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text("分别管理系统声音与麦克风输入。", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
         }
-        Surface(
-            color = BrandBlueContainer,
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
-                Icon(Icons.Outlined.Info, contentDescription = null, tint = BrandBlue, modifier = Modifier.size(19.dp))
-                Spacer(Modifier.width(9.dp))
-                Text(
-                    "采集开关只控制是否开始采集，不会改变音量。音量滑块只调整采集后的输出电平，两者互不影响。",
-                    color = TextPrimary,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-        }
         AudioSourceCard(
             title = "系统声音",
             description = "采集手机内部播放的声音，例如游戏音效。",
@@ -495,7 +481,7 @@ private fun SettingsScreen(modifier: Modifier = Modifier) {
         ) {
             Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("关于 ACG Studio", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("版本 0.1.001 · UI 基础版", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                Text("版本 0.1.002 · UI 基础版", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                 Text("低功耗 · 多平台推流 · 独立音频采集", style = MaterialTheme.typography.bodyMedium)
             }
         }
