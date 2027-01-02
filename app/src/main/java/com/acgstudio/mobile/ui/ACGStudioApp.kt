@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,9 +56,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.acgstudio.mobile.R
 import com.acgstudio.mobile.capture.CaptureStateStore
 import com.acgstudio.mobile.ui.theme.BrandBlue
 import com.acgstudio.mobile.ui.theme.BrandBlueContainer
@@ -81,7 +84,9 @@ private enum class AppTab(val label: String, val icon: ImageVector) {
 fun ACGStudioApp(
     onScreenCaptureToggle: (Boolean) -> Unit,
     onSystemAudioToggle: (Boolean) -> Unit,
-    onMicrophoneToggle: (Boolean) -> Unit
+    onMicrophoneToggle: (Boolean) -> Unit,
+    overlayEnabled: Boolean,
+    onOverlayToggle: (Boolean) -> Unit
 ) {
     var selectedTabName by rememberSaveable { mutableStateOf(AppTab.HOME.name) }
     var systemVolume by rememberSaveable { mutableFloatStateOf(0.80f) }
@@ -145,7 +150,7 @@ fun ACGStudioApp(
                 microphoneLevel = captureState.microphoneLevel,
                 captureError = captureState.errorMessage
             )
-            AppTab.SETTINGS -> SettingsScreen(Modifier.padding(innerPadding))
+            AppTab.SETTINGS -> SettingsScreen(Modifier.padding(innerPadding), overlayEnabled, onOverlayToggle)
         }
     }
 }
@@ -176,15 +181,11 @@ private fun BrandHeader(eyebrow: String? = null) {
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(BrandBlue),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("A", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-            }
+            Image(
+                painter = painterResource(R.drawable.acg_studio_avatar),
+                contentDescription = "ACG Studio 图标",
+                modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp))
+            )
             Spacer(Modifier.width(11.dp))
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text("ACG Studio", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -197,7 +198,7 @@ private fun BrandHeader(eyebrow: String? = null) {
             border = androidx.compose.foundation.BorderStroke(1.dp, OutlineSoft)
         ) {
             Text(
-                "0.3.001",
+                "0.3.002",
                 modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                 color = TextSecondary,
                 style = MaterialTheme.typography.labelMedium
@@ -556,7 +557,7 @@ private fun AudioSourceCard(
 }
 
 @Composable
-private fun SettingsScreen(modifier: Modifier = Modifier) {
+private fun SettingsScreen(modifier: Modifier = Modifier, overlayEnabled: Boolean, onOverlayToggle: (Boolean) -> Unit) {
     PageColumn(modifier) {
         BrandHeader("应用设置")
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -582,6 +583,22 @@ private fun SettingsScreen(modifier: Modifier = Modifier) {
             shape = RoundedCornerShape(22.dp),
             border = androidx.compose.foundation.BorderStroke(1.dp, OutlineSoft)
         ) {
+            Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("悬浮控制窗", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("显示悬浮球与快捷栏", fontWeight = FontWeight.Medium)
+                        Text("需要允许 ACG Studio 显示在其他应用上层。", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = overlayEnabled, onCheckedChange = onOverlayToggle)
+                }
+            }
+        }
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            shape = RoundedCornerShape(22.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, OutlineSoft)
+        ) {
             Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("外观", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
@@ -600,7 +617,7 @@ private fun SettingsScreen(modifier: Modifier = Modifier) {
         ) {
             Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("关于 ACG Studio", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("版本 0.3.001 · H.264 硬件编码版", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                Text("版本 0.3.002 · 悬浮控制窗", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                 Text("低功耗 · 多平台推流 · 独立音频采集", style = MaterialTheme.typography.bodyMedium)
             }
         }

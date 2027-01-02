@@ -4,14 +4,20 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
+import android.provider.Settings
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.acgstudio.mobile.capture.CaptureService
 import com.acgstudio.mobile.capture.CaptureStateStore
+import com.acgstudio.mobile.overlay.OverlayControlService
 import com.acgstudio.mobile.ui.ACGStudioApp
 import com.acgstudio.mobile.ui.theme.ACGStudioTheme
 
@@ -23,12 +29,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private var pendingCaptureAction: PendingCaptureAction? = null
+    private var overlayEnabled by mutableStateOf(false)
     private lateinit var projectionLauncher: ActivityResultLauncher<Intent>
     private lateinit var audioPermissionLauncher: ActivityResultLauncher<String>
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        overlayEnabled = getSharedPreferences(OVERLAY_PREFS, MODE_PRIVATE).getBoolean(OVERLAY_ENABLED, false) && Settings.canDrawOverlays(this)
 
         projectionLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val action = pendingCaptureAction
@@ -63,8 +71,60 @@ class MainActivity : ComponentActivity() {
                 ACGStudioApp(
                     onScreenCaptureToggle = ::setScreenCapture,
                     onSystemAudioToggle = ::setSystemAudioCapture,
-                    onMicrophoneToggle = ::setMicrophoneCapture
+                    onMicrophoneToggle = ::setMicrophoneCapture,
+                    overlayEnabled = overlayEnabled,
+                    onOverlayToggle = ::setOverlayEnabled
                 )
+            }
+        }
+        handleOverlayAction(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val requested = getSharedPreferences(OVERLAY_PREFS, MODE_PRIVATE).getBoolean(OVERLAY_ENABLED, false)
+        val allowed = Settings.canDrawOverlays(this)
+        overlayEnabled = requested && allowed
+        if (requested && allowed) {
+            OverlayControlService.start(this)
+        } else if (requested && !allowed) {
+            getSharedPreferences(OVERLAY_PREFS, MODE_PRIVATE).edit().putBoolean(OVERLAY_ENABLED, false).apply()
+            OverlayControlService.stop(this)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleOverlayAction(intent)
+    }
+
+    private fun handleOverlayAction(intent: Intent?) {
+        when (intent?.action) {
+            ACTION_OVERLAY_ENABLE_SYSTEM_AUDIO -> setSystemAudioCapture(true)
+            ACTION_OVERLAY_ENABLE_MICROPHONE -> setMicrophoneCapture(true)
+        }
+    }
+
+    private fun setOverlayEnabled(enabled: Boolean) {
+        val prefs = getSharedPreferences(OVERLAY_PREFS, MODE_PRIVATE)
+        if (!enabled) {
+            prefs.edit().putBoolean(OVERLAY_ENABLED, false).apply()
+            overlayEnabled = false
+            OverlayControlService.stop(this)
+            return
+        }
+        prefs.edit().putBoolean(OVERLAY_ENABLED, true).apply()
+        if (Settings.canDrawOverlays(this)) {
+            overlayEnabled = true
+            OverlayControlService.start(this)
+        } else {
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            } catch (_: Exception) {
+                overlayEnabled = false
+                prefs.edit().putBoolean(OVERLAY_ENABLED, false).apply()
+                CaptureStateStore.setError("无法打开悬浮窗权限设置，请在系统应用权限中手动允许。")
             }
         }
     }
@@ -126,6 +186,13 @@ class MainActivity : ComponentActivity() {
             }
             PendingCaptureAction.MICROPHONE -> CaptureService.startMicrophone(this)
         }
+    }
+
+    companion object {
+        const val ACTION_OVERLAY_ENABLE_SYSTEM_AUDIO = "com.acgstudio.mobile.overlay.ENABLE_SYSTEM_AUDIO"
+        const val ACTION_OVERLAY_ENABLE_MICROPHONE = "com.acgstudio.mobile.overlay.ENABLE_MICROPHONE"
+        private const val OVERLAY_PREFS = "acg_overlay_preferences"
+        private const val OVERLAY_ENABLED = "overlay_enabled"
     }
 
     private fun requestProjection(action: PendingCaptureAction) {

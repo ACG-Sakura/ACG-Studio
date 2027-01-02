@@ -1,40 +1,33 @@
-# ACG Studio 0.3.001 构建配置包
+# ACG Studio 0.3.002 构建配置包
 
-本包包含 GitHub Actions 工作流和本地构建脚本。将 `.github/`、`scripts/` 及根目录构建配置合并到 ACG Studio 项目根目录。
-
-## GitHub Actions 构建
-
-1. 确认 `.github/workflows/android-build.yml` 使用 Android SDK 37.0、JDK 17、Gradle 9.8.1。
-2. 打开仓库 Actions 页面，选择 **Android Build**。
-3. 点击 **Run workflow** 并选择 `main`。
-4. 成功后在 Artifacts 下载 `ACG-Studio-debug-apk`。
-
-工作流执行 `:app:assembleDebug`，输出 `app/build/outputs/apk/debug/app-debug.apk`。
-
-## 将 0.3.001 完整项目导入现有仓库
-
-1. 将 `ACG-Studio-Complete-0.3.001.zip` 上传到 GitHub 仓库根目录。
-2. 编辑现有 `.github/workflows/import-source.yml`，把 `ARCHIVE` 文件名改为 `ACG-Studio-Complete-0.3.001.zip`。
-3. 保存后，进入 Actions → Import ACG Studio Source → Run workflow。
-4. 导入成功后，运行 Android Build。
-
-导入工作流会过滤压缩包内的 `.github` 目录，以避免由 Actions token 写入工作流文件时出现权限错误。因此仓库中的 Android Build 工作流会保留。
-
-## 本地构建
-
-需要 Android SDK 37.0、JDK 17 和 Gradle 9.8.1。
-
-- macOS / Linux：`bash scripts/build-local.sh`
-- Windows：运行 `scripts/build-local.bat`
-
-## 版本与验证
+本包保留项目当前已验证的 Android 构建工具链，不升级 AGP、Gradle、Kotlin 或 SDK：
 
 - Android Gradle Plugin：9.4.1
 - Gradle：9.8.1
 - Kotlin Compose Compiler Plugin：2.5.0
 - Compose BOM：2026.09.00
-- Compile SDK：37
+- JDK：17
+- Compile SDK：37（Android 37.0 平台包）
 - Target SDK：36
 - Minimum SDK：26
 
-本交付容器没有 Android SDK，因此未在本地执行 Android 编译。以 GitHub Actions 的真实构建结果为准。
+## GitHub Actions 构建
+
+1. 将本包的 `.github/`、`scripts/` 和根目录 Gradle 配置合并到仓库根目录。
+2. 现有 `android-build.yml` 继续使用 Android SDK 37.0、JDK 17、Gradle 9.8.1。
+3. 在 Actions 页面运行 **Android Build**。
+4. 成功后从 Artifacts 下载 `ACG-Studio-debug-apk`。
+
+## 导入 0.3.002 完整项目
+
+1. 上传 `ACG-Studio-Complete-0.3.002.zip` 到仓库根目录。
+2. 修改仓库现有 `.github/workflows/import-source.yml` 的 `ARCHIVE` 文件名为 `ACG-Studio-Complete-0.3.002.zip`。
+3. 可将提交说明同步修改为 `Import ACG Studio 0.3.002 source`。
+4. 运行 **Import ACG Studio Source**，成功后运行 **Android Build**。
+
+导入工作流会过滤压缩包中的 `.github` 目录，以保留仓库现有工作流；因此本包中的构建配置目录如需单独更新，应手动合并。
+
+## 版本信息
+
+- versionName：`0.3.002`
+- versionCode：`3002`

@@ -2,6 +2,7 @@ package com.acgstudio.mobile.capture
 
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -22,7 +23,8 @@ data class CaptureUiState(
     val systemAudioLevel: Float = 0f,
     val microphoneCapturing: Boolean = false,
     val microphoneLevel: Float = 0f,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val captureSessionStartedAtElapsedRealtime: Long = 0L
 )
 
 object CaptureStateStore {
@@ -32,11 +34,19 @@ object CaptureStateStore {
         private set
 
     fun update(transform: (CaptureUiState) -> CaptureUiState) {
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            state = transform(state)
-        } else {
-            mainHandler.post { state = transform(state) }
+        val apply = {
+            val previous = state
+            val transformed = transform(previous)
+            val wasActive = previous.screenCapturing || previous.systemAudioCapturing || previous.microphoneCapturing
+            val isActive = transformed.screenCapturing || transformed.systemAudioCapturing || transformed.microphoneCapturing
+            val sessionStart = when {
+                !wasActive && isActive -> SystemClock.elapsedRealtime()
+                !isActive -> 0L
+                else -> previous.captureSessionStartedAtElapsedRealtime
+            }
+            state = transformed.copy(captureSessionStartedAtElapsedRealtime = sessionStart)
         }
+        if (Looper.myLooper() == Looper.getMainLooper()) apply() else mainHandler.post { apply() }
     }
 
     fun setError(message: String?) {
