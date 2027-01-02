@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
                     onSystemAudioToggle = ::setSystemAudioCapture,
                     onMicrophoneToggle = ::setMicrophoneCapture,
                     overlayEnabled = overlayEnabled,
-                    onOverlayToggle = ::setOverlayEnabled
+                    onOverlayToggle = ::handleOverlayToggle
                 )
             }
         }
@@ -106,7 +106,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun setOverlayEnabled(enabled: Boolean) {
+    private fun handleOverlayToggle(enabled: Boolean) {
         val prefs = getSharedPreferences(OVERLAY_PREFS, MODE_PRIVATE)
         if (!enabled) {
             prefs.edit().putBoolean(OVERLAY_ENABLED, false).apply()
