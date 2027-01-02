@@ -8,7 +8,6 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.AudioAttributes
@@ -17,16 +16,15 @@ import android.media.AudioPlaybackCaptureConfiguration
 import android.media.AudioRecord
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
-import android.media.ImageReader
 import android.os.Build
 import android.os.Handler
-import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import com.acgstudio.mobile.MainActivity
+import com.acgstudio.mobile.encoder.SurfaceVideoEncoder
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.max
@@ -34,8 +32,9 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
- * Owns the long-lived capture resources. Audio is measured locally only in 0.2.001;
- * encoding, mixing and network transmission are intentionally not part of this version.
+ * Owns long-lived capture resources. In 0.3.001 the screen VirtualDisplay feeds an
+ * H.264 MediaCodec surface encoder directly. Audio is still capture-and-meter only;
+ * mixing, muxing and network transmission are later milestones.
  */
 class CaptureService : Service() {
     private var projection: MediaProjection? = null
@@ -44,11 +43,9 @@ class CaptureService : Service() {
     private var microphoneForegroundRequested = false
     private var isForeground = false
 
-    private var imageReader: ImageReader? = null
     private var virtualDisplay: VirtualDisplay? = null
-    private var screenHandlerThread: HandlerThread? = null
+    private var videoEncoder: SurfaceVideoEncoder? = null
     private val screenFrames = AtomicLong(0L)
-    private var lastFrameStateUpdateMs = 0L
 
     private var systemAudioSession: AudioCaptureSession? = null
     private var microphoneSession: AudioCaptureSession? = null
@@ -97,7 +94,6 @@ class CaptureService : Service() {
             val manager = getSystemService(MediaProjectionManager::class.java)
             val createdProjection = manager.getMediaProjection(resultCode, resultData)
                 ?: throw IllegalStateException("系统未能创建屏幕采集会话")
-                
             projection = createdProjection
             val callback = object : MediaProjection.Callback() {
                 override fun onStop() {
@@ -138,89 +134,128 @@ class CaptureService : Service() {
     }
 
     private fun startScreenCapture() {
+        if (CaptureStateStore.state.screenCapturing) return
         val activeProjection = projection
         if (activeProjection == null) {
             reportError("屏幕采集会话尚未授权，请重新打开屏幕采集。")
-            return
-        }
-        val existingDisplay = virtualDisplay
-        val existingReader = imageReader
-        if (existingDisplay != null && existingReader != null) {
-            // Android 14+ permits only one VirtualDisplay creation per MediaProjection token.
-            // Reuse the existing display surface when screen capture is resumed during an
-            // active system-audio projection session.
-            existingDisplay.setSurface(existingReader.surface)
-            screenFrames.set(0L)
-            CaptureStateStore.update {
-                it.copy(
-                    screenCapturing = true,
-                    screenFrameCount = 0L,
-                    errorMessage = null
-                )
-            }
-            updateForegroundNotification()
             return
         }
 
         try {
             val (width, height) = getCaptureSize()
             val densityDpi = resources.displayMetrics.densityDpi
-            val reader = createImageReader(width, height)
-            val handlerThread = HandlerThread("ACG-ScreenCapture").apply { start() }
-            screenHandlerThread = handlerThread
-            reader.setOnImageAvailableListener({ source ->
-                val image = try {
-                    source.acquireLatestImage()
-                } catch (_: IllegalStateException) {
-                    null
-                }
-                if (image != null) {
-                    image.close()
-                    screenFrames.incrementAndGet()
-                    val now = SystemClock.elapsedRealtime()
-                    if (now - lastFrameStateUpdateMs >= 500L) {
-                        lastFrameStateUpdateMs = now
-                        CaptureStateStore.update {
-                            it.copy(screenFrameCount = screenFrames.get(), screenCapturing = true)
-                        }
-                    }
-                }
-            }, Handler(handlerThread.looper))
+            val encoder = createVideoEncoder(width, height)
+            videoEncoder = encoder
+            encoder.start()
 
-            val display = activeProjection.createVirtualDisplay(
-                "ACGStudioScreenCapture",
-                width,
-                height,
-                densityDpi,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                reader.surface,
-                null,
-                Handler(handlerThread.looper)
-            ) ?: throw IllegalStateException("系统没有创建虚拟显示屏")
+            val existingDisplay = virtualDisplay
+            if (existingDisplay != null) {
+                // Reuse the existing VirtualDisplay when system-audio capture is still
+                // using this MediaProjection token. Android 14+ does not allow creating
+                // a second VirtualDisplay from the same projection session.
+                existingDisplay.resize(width, height, densityDpi)
+                existingDisplay.setSurface(encoder.inputSurface)
+            } else {
+                virtualDisplay = activeProjection.createVirtualDisplay(
+                    "ACGStudioH264Encoder",
+                    width,
+                    height,
+                    densityDpi,
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                    encoder.inputSurface,
+                    null,
+                    mainHandler
+                ) ?: throw IllegalStateException("系统没有创建视频编码虚拟显示屏")
+            }
 
-            imageReader = reader
-            virtualDisplay = display
             screenFrames.set(0L)
-            lastFrameStateUpdateMs = 0L
             CaptureStateStore.update {
                 it.copy(
                     screenCapturing = true,
                     screenFrameCount = 0L,
                     screenWidth = width,
                     screenHeight = height,
+                    videoEncoderActive = true,
+                    videoCodecName = encoder.codecName,
+                    videoFramesPerSecond = 0f,
+                    videoBitrateBitsPerSecond = 0,
+                    videoKeyFrameCount = 0L,
                     errorMessage = null
                 )
             }
             updateForegroundNotification()
         } catch (error: Exception) {
-            releaseScreenResources()
-            reportError("屏幕画面采集启动失败：${error.message ?: error.javaClass.simpleName}")
+            try { virtualDisplay?.setSurface(null) } catch (_: Exception) { }
+            stopVideoEncoder()
+            if (systemAudioSession == null) releaseScreenResources()
+            CaptureStateStore.update {
+                it.copy(
+                    screenCapturing = false,
+                    screenFrameCount = 0L,
+                    videoEncoderActive = false
+                )
+            }
+            reportError("H.264 硬件编码启动失败：${error.message ?: error.javaClass.simpleName}")
             stopProjectionIfUnused()
         }
     }
 
-    private fun createImageReader(width: Int, height: Int): ImageReader {
-        return ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+    private fun createVideoEncoder(width: Int, height: Int): SurfaceVideoEncoder {
+        lateinit var createdEncoder: SurfaceVideoEncoder
+        createdEncoder = SurfaceVideoEncoder(
+            width = width,
+            height = height,
+            onStats = { stats ->
+                mainHandler.post {
+                    if (videoEncoder === createdEncoder) {
+                        screenFrames.set(stats.encodedFrameCount)
+                        CaptureStateStore.update {
+                            it.copy(
+                                screenFrameCount = stats.encodedFrameCount,
+                                videoFramesPerSecond = stats.framesPerSecond,
+                                videoBitrateBitsPerSecond = stats.bitrateBitsPerSecond,
+                                videoKeyFrameCount = stats.keyFrameCount
+                            )
+                        }
+                    }
+                }
+            },
+            onError = { message ->
+                mainHandler.post {
+                    if (videoEncoder === createdEncoder) {
+                        try { virtualDisplay?.setSurface(null) } catch (_: Exception) { }
+                        stopVideoEncoder()
+                        CaptureStateStore.update {
+                            it.copy(
+                                screenCapturing = false,
+                                screenFrameCount = 0L,
+                                videoEncoderActive = false
+                            )
+                        }
+                        reportError(message)
+                        stopProjectionIfUnused()
+                        updateForegroundOrStop()
+                    }
+                }
+            }
+        )
+        return createdEncoder
+    }
+
+    private fun stopVideoEncoder() {
+        val oldEncoder = videoEncoder
+        videoEncoder = null
+        try { oldEncoder?.stop() } catch (_: Exception) { }
+        screenFrames.set(0L)
+        CaptureStateStore.update {
+            it.copy(
+                videoEncoderActive = false,
+                videoCodecName = "",
+                videoFramesPerSecond = 0f,
+                videoBitrateBitsPerSecond = 0,
+                videoKeyFrameCount = 0L
+            )
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -234,7 +269,7 @@ class CaptureService : Service() {
             android.graphics.Rect(0, 0, metrics.widthPixels, metrics.heightPixels)
         }
 
-        // Keep the first capture target modest. The encoder stage can later expose 720p/1080p choices.
+        // Keep the first hardware-encoding target modest for mobile thermals and power use.
         val scale = min(1f, MAX_CAPTURE_LONG_EDGE.toFloat() / max(bounds.width(), bounds.height()).toFloat())
         val width = max(2, ((bounds.width() * scale).toInt() / 2) * 2)
         val height = max(2, ((bounds.height() * scale).toInt() / 2) * 2)
@@ -243,60 +278,75 @@ class CaptureService : Service() {
 
     private fun resizeScreenCapture(sourceWidth: Int, sourceHeight: Int) {
         if (!CaptureStateStore.state.screenCapturing || virtualDisplay == null || sourceWidth <= 0 || sourceHeight <= 0) return
+        val scale = min(1f, MAX_CAPTURE_LONG_EDGE.toFloat() / max(sourceWidth, sourceHeight).toFloat())
+        val width = max(2, ((sourceWidth * scale).toInt() / 2) * 2)
+        val height = max(2, ((sourceHeight * scale).toInt() / 2) * 2)
+        val currentEncoder = videoEncoder ?: return
+        if (currentEncoder.width == width && currentEncoder.height == height) return
+
         try {
-            val scale = min(1f, MAX_CAPTURE_LONG_EDGE.toFloat() / max(sourceWidth, sourceHeight).toFloat())
-            val width = max(2, ((sourceWidth * scale).toInt() / 2) * 2)
-            val height = max(2, ((sourceHeight * scale).toInt() / 2) * 2)
-            val oldReader = imageReader ?: return
-            val newReader = createImageReader(width, height)
-            val handler = screenHandlerThread?.looper?.let(::Handler) ?: Handler(Looper.getMainLooper())
-            newReader.setOnImageAvailableListener({ source ->
-                val image = try { source.acquireLatestImage() } catch (_: IllegalStateException) { null }
-                if (image != null) {
-                    image.close()
-                    screenFrames.incrementAndGet()
-                    val now = SystemClock.elapsedRealtime()
-                    if (now - lastFrameStateUpdateMs >= 500L) {
-                        lastFrameStateUpdateMs = now
-                        CaptureStateStore.update { it.copy(screenFrameCount = screenFrames.get(), screenCapturing = true) }
-                    }
-                }
-            }, handler)
-            virtualDisplay?.resize(width, height, resources.displayMetrics.densityDpi)
-            virtualDisplay?.setSurface(newReader.surface)
-            oldReader.setOnImageAvailableListener(null, null)
-            imageReader = newReader
-            oldReader.close()
-            CaptureStateStore.update { it.copy(screenWidth = width, screenHeight = height) }
+            val display = virtualDisplay ?: return
+            display.setSurface(null)
+            stopVideoEncoder()
+
+            val replacement = createVideoEncoder(width, height)
+            videoEncoder = replacement
+            replacement.start()
+            display.resize(width, height, resources.displayMetrics.densityDpi)
+            display.setSurface(replacement.inputSurface)
+
+            screenFrames.set(0L)
+            CaptureStateStore.update {
+                it.copy(
+                    screenCapturing = true,
+                    screenFrameCount = 0L,
+                    screenWidth = width,
+                    screenHeight = height,
+                    videoEncoderActive = true,
+                    videoCodecName = replacement.codecName,
+                    videoFramesPerSecond = 0f,
+                    videoBitrateBitsPerSecond = 0,
+                    videoKeyFrameCount = 0L,
+                    errorMessage = null
+                )
+            }
         } catch (error: Exception) {
-            reportError("屏幕尺寸调整失败：${error.message ?: error.javaClass.simpleName}")
+            try { virtualDisplay?.setSurface(null) } catch (_: Exception) { }
+            stopVideoEncoder()
+            CaptureStateStore.update { it.copy(screenCapturing = false, screenFrameCount = 0L) }
+            reportError("屏幕尺寸变化后无法重建 H.264 编码器：${error.message ?: error.javaClass.simpleName}")
+            stopProjectionIfUnused()
         }
     }
 
     private fun stopScreenCapture() {
-        // If system-audio capture still owns the projection token, retain the one VirtualDisplay
-        // object and detach its surface. This avoids creating a second VirtualDisplay with the
-        // same one-use MediaProjection token if the user resumes screen capture.
+        // Keep the projection token and VirtualDisplay alive if system audio still owns
+        // the same MediaProjection session. Detach the encoder surface to stop video work.
         if (systemAudioSession != null && virtualDisplay != null) {
             try { virtualDisplay?.setSurface(null) } catch (_: Exception) { }
+            stopVideoEncoder()
         } else {
             releaseScreenResources()
         }
         CaptureStateStore.update {
-            it.copy(screenCapturing = false, screenFrameCount = 0L)
+            it.copy(
+                screenCapturing = false,
+                screenFrameCount = 0L,
+                videoEncoderActive = false,
+                videoCodecName = "",
+                videoFramesPerSecond = 0f,
+                videoBitrateBitsPerSecond = 0,
+                videoKeyFrameCount = 0L
+            )
         }
         stopProjectionIfUnused()
     }
 
     private fun releaseScreenResources() {
         try { virtualDisplay?.setSurface(null) } catch (_: Exception) { }
+        stopVideoEncoder()
         try { virtualDisplay?.release() } catch (_: Exception) { }
         virtualDisplay = null
-        try { imageReader?.setOnImageAvailableListener(null, null) } catch (_: Exception) { }
-        try { imageReader?.close() } catch (_: Exception) { }
-        imageReader = null
-        screenHandlerThread?.quitSafely()
-        screenHandlerThread = null
     }
 
     private fun startSystemAudioCapture() {
@@ -546,6 +596,11 @@ class CaptureService : Service() {
                 screenFrameCount = 0L,
                 screenWidth = 0,
                 screenHeight = 0,
+                videoEncoderActive = false,
+                videoCodecName = "",
+                videoFramesPerSecond = 0f,
+                videoBitrateBitsPerSecond = 0,
+                videoKeyFrameCount = 0L,
                 systemAudioCapturing = false,
                 systemAudioLevel = 0f
             )
@@ -573,6 +628,11 @@ class CaptureService : Service() {
                 systemAudioCapturing = false,
                 microphoneCapturing = false,
                 screenFrameCount = 0L,
+                videoEncoderActive = false,
+                videoCodecName = "",
+                videoFramesPerSecond = 0f,
+                videoBitrateBitsPerSecond = 0,
+                videoKeyFrameCount = 0L,
                 systemAudioLevel = 0f,
                 microphoneLevel = 0f
             )
@@ -645,7 +705,7 @@ class CaptureService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val activeSources = buildList {
-            if (CaptureStateStore.state.screenCapturing) add("屏幕")
+            if (CaptureStateStore.state.screenCapturing) add("屏幕编码")
             if (CaptureStateStore.state.systemAudioCapturing) add("系统声音")
             if (CaptureStateStore.state.microphoneCapturing) add("麦克风")
         }
@@ -673,7 +733,7 @@ class CaptureService : Service() {
     companion object {
         private const val NOTIFICATION_ID = 2001
         private const val NOTIFICATION_CHANNEL_ID = "acg_studio_capture"
-        private const val MAX_CAPTURE_LONG_EDGE = 1600
+        private const val MAX_CAPTURE_LONG_EDGE = 1280
         private const val AUDIO_SAMPLE_RATE = 48_000
         private const val AUDIO_READ_SAMPLES = 4_800
 

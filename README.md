@@ -3,40 +3,34 @@
 **ACG Studio — Mobile Live Streaming Studio**  
 Android 移动直播工作室
 
-当前开发版本：`0.2.001`（屏幕与音频采集基础）  
-Android `versionCode`：`2001`
+当前开发版本：`0.3.001`（H.264 硬件视频编码）  
+Android `versionCode`：`3001`
 
 ## 项目目标
 
 ACG Studio 面向 Android 手游直播场景，优先解决低功耗、多平台推流，以及系统声音和麦克风的独立采集控制问题。界面采用 Material Design 3（MD3）浅色简约风格，不因品牌名称而限定为二次元视觉风格。
 
-## 0.2.001 本次实现
+## 0.3.001 本次实现
 
-- 增加独立 CaptureService 前台服务，负责屏幕和音频采集资源的生命周期。
-- 使用 MediaProjection 获取用户授权，并创建一个受控的 VirtualDisplay / ImageReader 屏幕采集通道。
-- 初始屏幕采集长边限制为 1600 像素，避免一开始就以设备原生最高分辨率持续搬运画面；后续编码阶段将改用更适合硬件编码器的 Surface 管线。
-- 增加 AudioPlaybackCapture 系统播放声音采集（Android 10 / API 29 及以上），采集范围包含 GAME、MEDIA、UNKNOWN usage。
-- 增加 AudioRecord 麦克风采集与录音权限请求。
-- 系统声音与麦克风独立启停；其中系统声音依赖 MediaProjection 授权，麦克风使用独立的录音权限和麦克风前台服务类型。
-- 两路采集各自计算输入 RMS 电平并在音频页面显示。
-- 采集开关只控制对应 AudioRecord / VirtualDisplay 的采集生命周期；混音音量设置保留独立状态，不被采集开关改写；0.2.001 暂未接入混音，滑块当前仅保存设置。
-- 增加采集错误提示、MediaProjection 被系统停止时的资源清理，以及持续采集时的前台通知。
+- 新增 `SurfaceVideoEncoder`，使用 Android `MediaCodec` 的 Surface 输入模式编码 H.264。
+- MediaProjection 的 `VirtualDisplay` 直接输出到 MediaCodec 输入 Surface，不再通过 ImageReader 将整帧像素复制到 CPU 后再处理。
+- 优先选择支持目标尺寸和帧率的 H.264 硬件编码器；找不到合适硬件编码器时明确报错，不静默改用软件编码。
+- 初始编码长边限制为 1280 像素，目标帧率 30 FPS，目标码率 4 Mbps，I 帧间隔 2 秒，使用 VBR。
+- 编码输出线程持续回收 MediaCodec 输出缓冲区，统计已编码帧数、关键帧数、实际输出 FPS 和近似输出码率。
+- 首页显示当前硬件编码状态、编码器名称、分辨率、帧数、FPS 和码率。
+- 屏幕停止时释放编码器；若系统声音仍使用同一 MediaProjection 会话，则保留原 VirtualDisplay 并解除 Surface，重新开始时复用该 VirtualDisplay，避免对同一授权重复创建 VirtualDisplay。
+- 屏幕尺寸变化时重建编码器输入 Surface，并将新的 Surface 重新挂接到现有 VirtualDisplay。
 
 ## 当前版本的边界
 
-0.2.001 是采集基础版本，不是可直播版本：
+0.3.001 只完成 H.264 硬件视频编码链路，不是可直播版本：
 
-- 当前捕获到的 PCM 只用于本地输入电平计算，尚未接入音频混音、AAC 编码或网络发送。
-- 当前屏幕帧送入 ImageReader 后立即释放，只统计帧到达情况；尚未显示实时画面预览，也未接入 MediaCodec。
-- 音量滑块的独立值已保留，但实际增益应用要等音频混音器阶段接入。
-- 受 Android 音频策略限制，其他应用必须允许 playback capture；部分游戏或播放器可能无法被采集，电平保持为零不一定代表本软件故障。
-- MediaProjection 需要用户每次主动授权。用户可随时在系统界面停止屏幕/系统音频采集。
-- 系统声音采集需要 Android 10 / API 29 及以上和 RECORD_AUDIO 权限。
-- Android 对麦克风前台服务有 while-in-use 限制，因此麦克风采集应从应用处于前台时启动。
-
-## 权限说明
-
-Manifest 声明了 `RECORD_AUDIO`、`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MEDIA_PROJECTION`、`FOREGROUND_SERVICE_MICROPHONE` 和 `POST_NOTIFICATIONS`。录音权限在用户开启系统声音或麦克风采集时按需请求。屏幕授权通过 Android MediaProjection 系统对话框完成。
+- 编码后的 H.264 输出目前只用于统计并及时释放，不写入文件、不进行音视频复用，也不发送网络。
+- 当前没有实时画面预览。首页显示的是编码状态和编码统计，不代表正在推流。
+- 系统声音与麦克风仍按 0.2.001 的方式独立采集和显示电平；尚未混音，音量滑块仍只保存设置值，没有应用到 PCM 数据。
+- 尚未接入 AAC 编码、音画同步、RTMP/RTMPS、多平台分发或断线重连。
+- 实际编码 FPS、码率和可用分辨率由设备硬件编码器决定；界面展示的是编码输出的短窗口统计，不是直播平台实际接收码率。
+- 部分应用可能禁止系统播放音频采集，相关限制与 0.2.001 相同。
 
 ## 技术基线
 
@@ -54,7 +48,7 @@ Manifest 声明了 `RECORD_AUDIO`、`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_M
 
 打开项目根目录，或通过 `.github/workflows/android-build.yml` 在 GitHub Actions 中手动运行构建。成功后下载 `ACG-Studio-debug-apk` 工件。
 
-此交付是在当前容器中完成的源代码更新；当前环境没有 Android SDK，因此没有在本地执行 Android 编译。请用仓库现有 GitHub Actions 工作流进行首次构建验证，再在 OnePlus Ace5 Pro（Android 16）上测试授权、实际采集、音量/开关独立性和退出清理。
+本交付在当前容器中完成源代码更新；当前环境没有 Android SDK / Gradle，因此未在本地执行 Android 编译。请先用仓库现有 GitHub Actions 工作流完成首次构建，再在 OnePlus Ace5 Pro（Android 16）上验证编码器启动、编码帧统计、停止清理、屏幕旋转重建，以及系统声音采集与屏幕编码同时工作时的行为。
 
 ## 项目结构
 
@@ -65,6 +59,8 @@ ACGStudio/
 │   ├── capture/
 │   │   ├── CaptureService.kt
 │   │   └── CaptureStateStore.kt
+│   ├── encoder/
+│   │   └── SurfaceVideoEncoder.kt
 │   └── ui/
 ├── .github/workflows/
 ├── docs/

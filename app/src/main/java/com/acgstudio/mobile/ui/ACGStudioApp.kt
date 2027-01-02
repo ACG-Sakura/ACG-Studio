@@ -121,6 +121,10 @@ fun ACGStudioApp(
                 screenFrameCount = captureState.screenFrameCount,
                 screenWidth = captureState.screenWidth,
                 screenHeight = captureState.screenHeight,
+                videoCodecName = captureState.videoCodecName,
+                videoFramesPerSecond = captureState.videoFramesPerSecond,
+                videoBitrateBitsPerSecond = captureState.videoBitrateBitsPerSecond,
+                videoKeyFrameCount = captureState.videoKeyFrameCount,
                 captureError = captureState.errorMessage,
                 onScreenCaptureToggle = onScreenCaptureToggle,
                 onConfigureStream = { selectedTabName = AppTab.STREAM.name },
@@ -193,7 +197,7 @@ private fun BrandHeader(eyebrow: String? = null) {
             border = androidx.compose.foundation.BorderStroke(1.dp, OutlineSoft)
         ) {
             Text(
-                "0.2.001",
+                "0.3.001",
                 modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                 color = TextSecondary,
                 style = MaterialTheme.typography.labelMedium
@@ -209,6 +213,10 @@ private fun HomeScreen(
     screenFrameCount: Long,
     screenWidth: Int,
     screenHeight: Int,
+    videoCodecName: String,
+    videoFramesPerSecond: Float,
+    videoBitrateBitsPerSecond: Int,
+    videoKeyFrameCount: Long,
     captureError: String?,
     onScreenCaptureToggle: (Boolean) -> Unit,
     onConfigureStream: () -> Unit,
@@ -225,6 +233,10 @@ private fun HomeScreen(
             screenFrameCount = screenFrameCount,
             screenWidth = screenWidth,
             screenHeight = screenHeight,
+            videoCodecName = videoCodecName,
+            videoFramesPerSecond = videoFramesPerSecond,
+            videoBitrateBitsPerSecond = videoBitrateBitsPerSecond,
+            videoKeyFrameCount = videoKeyFrameCount,
             onToggle = { onScreenCaptureToggle(!screenCapturing) }
         )
         if (captureError != null) CaptureErrorCard(captureError)
@@ -251,7 +263,7 @@ private fun HomeScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Info, contentDescription = null, tint = BrandBlue, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("屏幕与音频采集已接入；编码和推流功能仍在开发中。", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                    Text("H.264 硬件视频编码已接入；音频混音与推流仍在开发中。", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -285,6 +297,10 @@ private fun PreviewCard(
     screenFrameCount: Long,
     screenWidth: Int,
     screenHeight: Int,
+    videoCodecName: String,
+    videoFramesPerSecond: Float,
+    videoBitrateBitsPerSecond: Int,
+    videoKeyFrameCount: Long,
     onToggle: () -> Unit
 ) {
     Card(
@@ -294,9 +310,9 @@ private fun PreviewCard(
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("屏幕采集", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("视频编码", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 StatusPill(
-                    if (screenCapturing) "正在采集" else "未启动",
+                    if (screenCapturing) "硬件编码中" else "未启动",
                     if (screenCapturing) SuccessContainer else BrandBlueContainer,
                     if (screenCapturing) SuccessGreen else BrandBlue
                 )
@@ -317,15 +333,21 @@ private fun PreviewCard(
                         Icon(Icons.Outlined.Monitor, contentDescription = null, tint = BrandBlue, modifier = Modifier.size(25.dp))
                     }
                     Text(
-                        if (screenCapturing) "画面正在后台采集" else "点击下方按钮开始屏幕采集",
+                        if (screenCapturing) "画面正在直接送入 H.264 硬件编码器" else "点击下方按钮开始屏幕硬件编码",
                         color = TextSecondary,
                         style = MaterialTheme.typography.bodyMedium
                     )
                     if (screenCapturing) {
                         Text(
-                            "${screenWidth} × ${screenHeight} · 已接收 $screenFrameCount 帧",
+                            "${screenWidth} × ${screenHeight} · 已编码 $screenFrameCount 帧",
                             color = TextSecondary,
                             style = MaterialTheme.typography.labelSmall
+                        )
+                        Text(
+                            "${videoCodecName.ifBlank { "H.264" }} · ${videoFramesPerSecond.toInt()} FPS · ${formatVideoBitrate(videoBitrateBitsPerSecond)} · I 帧 $videoKeyFrameCount",
+                            color = TextSecondary,
+                            style = MaterialTheme.typography.labelSmall,
+                            textAlign = TextAlign.Center
                         )
                     }
                 }
@@ -335,10 +357,15 @@ private fun PreviewCard(
                 modifier = Modifier.fillMaxWidth().height(46.dp),
                 shape = RoundedCornerShape(14.dp)
             ) {
-                Text(if (screenCapturing) "停止屏幕采集" else "开始屏幕采集")
+                Text(if (screenCapturing) "停止视频编码" else "开始视频编码")
             }
         }
     }
+}
+
+private fun formatVideoBitrate(bitsPerSecond: Int): String {
+    if (bitsPerSecond <= 0) return "码率统计中"
+    return "%.2f Mbps".format(java.util.Locale.US, bitsPerSecond / 1_000_000f)
 }
 
 @Composable
@@ -573,7 +600,7 @@ private fun SettingsScreen(modifier: Modifier = Modifier) {
         ) {
             Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("关于 ACG Studio", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("版本 0.2.001 · 采集基础版", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                Text("版本 0.3.001 · H.264 硬件编码版", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                 Text("低功耗 · 多平台推流 · 独立音频采集", style = MaterialTheme.typography.bodyMedium)
             }
         }
